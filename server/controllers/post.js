@@ -6,6 +6,10 @@ export const createPost=async(req,res)=>{
     const{caption}=req.body
 
     try {
+
+        if(!req.file){
+            return res.status(400).json({message:"Image required"})
+        }
         const image=`http://localhost:8000/uploads/${req.file.filename}`
       
         await Post.create({image,caption,author:req.user.id})
@@ -82,7 +86,8 @@ export const likes=async(req,res)=>{
 
         await result.save()
 
-        res.status(200).json({message:"liked",result})
+        //res.status(200).json({message:"like updated",result})
+        res.status(200).json({message:"Liked Updated",likesCount:result.likes.length,liked:result.likes.includes(req.user.id)})
         
     } catch (error) {
         res.status(500).json({message:error})
@@ -176,3 +181,38 @@ export const deletePost=async(req,res)=>{
     }
 }
 
+
+export const getUserProfile=async(req,res)=>{
+    try {
+         const {username}=req.params
+
+         const user=await User.findOne({username}).select("-password")
+
+         if(!user){
+            return res.status(404).json({message:"User not found"})
+         }
+
+         const posts=await Post.find({author:user._id})
+         .populate("author","username profilePic")
+         .sort({createdAt:-1})
+
+         const postCount=posts.length
+
+         const postWithComments=await Promise.all(
+            posts.map(async(post)=>{
+                const commentCount=await Comment.countDocuments({
+                    post:post._id
+                })
+                
+                return {...post._doc,commentCount}
+            })
+         )
+
+         const isCurrentUser=user._id.toString()===req.user.id
+
+         res.status(200).json({user:{...user._doc,isCurrentUser},posts:postWithComments,postCount:postWithComments.length})
+
+    } catch (error) {
+        res.status(500).json({message:error.message})
+    }
+}
